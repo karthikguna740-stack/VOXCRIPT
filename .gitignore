@@ -1,0 +1,29 @@
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Private application data
+app_data/
+outputs/
+*.db
+*.sqlite
+*.sqlite3
+
+# Temporary audio files
+temp/
+temp_audio/
+uploads/
+
+# Editor and system files
+.vscode/
+.DS_Store
+Thumbs.db
