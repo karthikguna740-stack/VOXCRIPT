@@ -8,8 +8,23 @@ from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent
 
-load_dotenv(BASE_DIR / ".env", override=True)
+# Load local environment variables
+load_dotenv(BASE_DIR / ".env", override=False)
 
+# Load Streamlit Cloud Secrets
+for secret_name in (
+    "ADMIN_USERNAME",
+    "ADMIN_PASSWORD",
+    "DATABASE_PATH",
+):
+    try:
+        secret_value = st.secrets.get(secret_name)
+        if secret_value:
+            os.environ[secret_name] = str(secret_value)
+    except Exception:
+        pass
+
+# Import database only after loading configuration
 from database import (
     DATABASE_PATH,
     initialize_database,
@@ -19,11 +34,7 @@ from database import (
     hash_password,
 )
 
-
-# =====================================================
-# CONFIGURATION
-# =====================================================
-
+# Configuration
 LOGO_PATH = BASE_DIR / "assets" / "logo.png"
 
 

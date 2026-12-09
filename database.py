@@ -78,6 +78,7 @@ def verify_password(password, salt_hex, password_hash_hex):
 # -----------------------------
 
 def initialize_database():
+
     with get_connection() as connection:
 
         connection.execute("""
@@ -88,9 +89,24 @@ def initialize_database():
                 salt TEXT NOT NULL,
                 role TEXT NOT NULL DEFAULT 'user',
                 active INTEGER NOT NULL DEFAULT 1,
+                contact TEXT DEFAULT '',
                 created_at TEXT NOT NULL
             )
         """)
+
+        # Migrate existing databases without deleting user accounts.
+        columns = {
+            row["name"]
+            for row in connection.execute(
+                "PRAGMA table_info(users)"
+            ).fetchall()
+        }
+
+        if "contact" not in columns:
+            connection.execute("""
+                ALTER TABLE users
+                ADD COLUMN contact TEXT DEFAULT ''
+            """)
 
         connection.execute("""
             CREATE TABLE IF NOT EXISTS feedback (
@@ -111,10 +127,6 @@ def initialize_database():
 # -----------------------------
 
 def create_user(username, password, role="user"):
-    """
-    Creates an active account.
-    Used by the admin account setup and admin user management.
-    """
 
     username = username.strip()
 
@@ -133,8 +145,9 @@ def create_user(username, password, role="user"):
         with get_connection() as connection:
             connection.execute("""
                 INSERT INTO users
-                (username, password_hash, salt, role, active, created_at)
-                VALUES (?, ?, ?, ?, 1, ?)
+                (username, password_hash, salt, role,
+                 active, contact, created_at)
+                VALUES (?, ?, ?, ?, 1, '', ?)
             """, (
                 username,
                 password_hash,
@@ -153,13 +166,10 @@ def create_user(username, password, role="user"):
 # PUBLIC REGISTRATION
 # -----------------------------
 
-def register_user(username, password):
-    """
-    Creates a regular user account that requires admin approval.
-    active = 0 means pending approval.
-    """
+def register_user(username, password, contact=""):
 
     username = username.strip()
+    contact = (contact or "").strip()
 
     if not username or not password:
         return False, "Username and password are required."
@@ -182,16 +192,21 @@ def register_user(username, password):
         with get_connection() as connection:
             connection.execute("""
                 INSERT INTO users
-                (username, password_hash, salt, role, active, created_at)
-                VALUES (?, ?, ?, 'user', 0, ?)
+                (username, password_hash, salt, role,
+                 active, contact, created_at)
+                VALUES (?, ?, ?, 'user', 0, ?, ?)
             """, (
                 username,
                 password_hash,
                 salt,
+                contact,
                 datetime.now().isoformat(timespec="seconds")
             ))
 
-        return True, "Registration successful. Your account is waiting for admin approval."
+        return (
+            True,
+            "Registration successful. Your account is waiting for admin approval."
+        )
 
     except sqlite3.IntegrityError:
         return False, "That username already exists. Please choose another."
@@ -201,7 +216,6 @@ def register_user(username, password):
 # LOGIN AUTHENTICATION
 # -----------------------------
 
-
 def authenticate_user(username, password):
 
     username = username.strip()
@@ -210,7 +224,6 @@ def authenticate_user(username, password):
         return None
 
     try:
-
         with get_connection() as connection:
 
             user = connection.execute("""
@@ -245,10 +258,8 @@ def authenticate_user(username, password):
         }
 
     except sqlite3.Error as error:
-
         print(f"VOXCRIPT login database error: {error}")
         return None
-
 
 
 # -----------------------------
@@ -256,15 +267,17 @@ def authenticate_user(username, password):
 # -----------------------------
 
 def get_all_users():
+
     with get_connection() as connection:
         return connection.execute("""
-            SELECT id, username, role, active, created_at
+            SELECT id, username, role, active, contact, created_at
             FROM users
             ORDER BY id DESC
         """).fetchall()
 
 
 def set_user_active(user_id, active):
+
     with get_connection() as connection:
         connection.execute("""
             UPDATE users
@@ -278,6 +291,7 @@ def set_user_active(user_id, active):
 # -----------------------------
 
 def save_feedback(user, rating, category, comment):
+
     with get_connection() as connection:
         connection.execute("""
             INSERT INTO feedback
@@ -294,9 +308,17 @@ def save_feedback(user, rating, category, comment):
 
 
 def get_all_feedback():
+
     with get_connection() as connection:
         return connection.execute("""
             SELECT *
             FROM feedback
             ORDER BY id DESC
         """).fetchall()
+
+
+# -----------------------------
+# INITIALIZE DATABASE
+# -----------------------------
+
+initialize_database()
