@@ -8,12 +8,35 @@ from datetime import datetime
 import streamlit as st
 from dotenv import load_dotenv
 
+
 # =========================================================
-# INITIAL CONFIGURATION
+# INITIAL CONFIGURATION AND CLOUD SECRETS
 # =========================================================
 
 BASE_DIR = Path(__file__).resolve().parent
-load_dotenv(BASE_DIR / ".env", override=True)
+
+load_dotenv(BASE_DIR / ".env", override=False)
+
+# Load Streamlit Cloud secrets before importing project modules.
+SECRET_KEYS = [
+    "GROQ_API_KEY",
+    "GROQ_CHAT_MODEL",
+    "GROQ_WHISPER_MODEL",
+    "ADMIN_USERNAME",
+    "ADMIN_PASSWORD",
+    "DATABASE_PATH",
+    "REPORTS_DIR",
+    "KNOWLEDGE_DIR",
+]
+
+for secret_name in SECRET_KEYS:
+    try:
+        secret_value = st.secrets.get(secret_name)
+        if secret_value is not None and str(secret_value).strip():
+            os.environ[secret_name] = str(secret_value)
+    except Exception:
+        pass
+
 
 st.set_page_config(
     page_title="VOXCRIPT | Voice Intelligence",
@@ -22,13 +45,26 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
+
+# =========================================================
+# PROJECT IMPORTS
+# =========================================================
+
 from audio_processor import (
     SUPPORTED_EXTENSIONS,
     transcribe_uploaded_recording,
 )
+
 from crew_pipeline import run_recording_crew
+
 from report_generator import save_individual_reports
-from auth import setup_authentication, require_login, logout
+
+from auth import (
+    setup_authentication,
+    require_login,
+    logout,
+)
+
 from database import (
     create_user,
     get_all_users,
@@ -37,28 +73,34 @@ from database import (
     get_all_feedback,
 )
 
+
 # =========================================================
 # CONFIGURATION
 # =========================================================
 
-REPORTS_DIR = Path(
-    os.getenv("REPORTS_DIR", str(BASE_DIR / "outputs"))
+def get_directory_setting(name, default):
+
+    value = Path(os.getenv(name, str(default)))
+
+    if not value.is_absolute():
+        value = BASE_DIR / value
+
+    return value
+
+
+REPORTS_DIR = get_directory_setting(
+    "REPORTS_DIR",
+    BASE_DIR / "outputs"
 )
 
-KNOWLEDGE_DIR = Path(
-    os.getenv("KNOWLEDGE_DIR", str(BASE_DIR / "knowledge_base"))
+KNOWLEDGE_DIR = get_directory_setting(
+    "KNOWLEDGE_DIR",
+    BASE_DIR / "knowledge_base"
 )
-
-if not REPORTS_DIR.is_absolute():
-    REPORTS_DIR = BASE_DIR / REPORTS_DIR
-
-if not KNOWLEDGE_DIR.is_absolute():
-    KNOWLEDGE_DIR = BASE_DIR / KNOWLEDGE_DIR
 
 HISTORY_FILE = REPORTS_DIR / "history.json"
 LOG_FILE = REPORTS_DIR / "voxcript.log"
 
-# Internal model configuration. Not displayed in the UI.
 WHISPER_MODEL = os.getenv(
     "GROQ_WHISPER_MODEL",
     "whisper-large-v3-turbo"
@@ -86,7 +128,7 @@ logger = logging.getLogger("VOXCRIPT")
 
 
 # =========================================================
-# DARK NAVY AND BRIGHT BLUE THEME
+# NAVY BLUE AND BRIGHT BLUE THEME
 # =========================================================
 
 def apply_theme():
@@ -98,22 +140,16 @@ def apply_theme():
         --bg: #071426;
         --sidebar: #09182C;
         --card: #102544;
-        --card-light: #142D50;
         --blue: #3B82F6;
-        --blue-bright: #60A5FA;
+        --bright: #60A5FA;
         --text: #F8FAFC;
         --muted: #CBD5E1;
         --border: #29466D;
     }
 
-    /* MAIN BACKGROUND */
-
     .stApp {
         background: linear-gradient(
-            135deg,
-            #071426 0%,
-            #0A1930 55%,
-            #0D2040 100%
+            135deg, #071426, #0A1930 55%, #0D2040
         ) !important;
         color: #F8FAFC !important;
     }
@@ -128,8 +164,6 @@ def apply_theme():
         color: #F8FAFC !important;
         font-family: "Segoe UI", Arial, sans-serif;
     }
-
-    /* HEADINGS */
 
     h1, h2, h3, h4, h5, h6 {
         color: #FFFFFF !important;
@@ -150,7 +184,7 @@ def apply_theme():
         color: #B8C7DC !important;
     }
 
-    /* INPUT FIELDS */
+    /* INPUTS */
 
     .stTextInput input,
     .stTextArea textarea,
@@ -167,7 +201,6 @@ def apply_theme():
         border-radius: 10px !important;
         font-size: 15px !important;
         font-weight: 600 !important;
-        opacity: 1 !important;
     }
 
     input::placeholder,
@@ -177,15 +210,6 @@ def apply_theme():
         opacity: 1 !important;
     }
 
-    .stTextInput input:focus,
-    .stTextArea textarea:focus,
-    .stNumberInput input:focus {
-        border: 2px solid #60A5FA !important;
-        box-shadow: 0 0 0 3px rgba(59,130,246,.2) !important;
-    }
-
-    /* INPUT LABELS */
-
     .stTextInput label,
     .stTextArea label,
     .stSelectbox label,
@@ -194,8 +218,7 @@ def apply_theme():
     .stSlider label,
     .stRadio label,
     .stCheckbox label,
-    .stFileUploader label,
-    .stDateInput label {
+    .stFileUploader label {
         color: #F1F5F9 !important;
         font-weight: 750 !important;
     }
@@ -215,7 +238,6 @@ def apply_theme():
     }
 
     div[data-baseweb="popover"],
-    div[data-baseweb="popover"] ul,
     div[data-baseweb="menu"],
     ul[role="listbox"] {
         background: #102544 !important;
@@ -230,12 +252,6 @@ def apply_theme():
     li[role="option"]:hover,
     div[role="option"]:hover {
         background: #1D4ED8 !important;
-        color: #FFFFFF !important;
-    }
-
-    [data-baseweb="tag"] {
-        background: #1D4ED8 !important;
-        color: #FFFFFF !important;
     }
 
     /* FILE UPLOADER */
@@ -249,7 +265,6 @@ def apply_theme():
     [data-testid="stFileUploader"] section *,
     [data-testid="stFileUploader"] small {
         color: #FFFFFF !important;
-        -webkit-text-fill-color: #FFFFFF !important;
     }
 
     /* BUTTONS */
@@ -258,9 +273,7 @@ def apply_theme():
     .stFormSubmitButton button,
     .stDownloadButton button {
         background: linear-gradient(
-            110deg,
-            #1D4ED8,
-            #3B82F6
+            110deg, #1D4ED8, #3B82F6
         ) !important;
         color: #FFFFFF !important;
         border: 1px solid #60A5FA !important;
@@ -289,9 +302,7 @@ def apply_theme():
 
     section[data-testid="stSidebar"] {
         background: linear-gradient(
-            180deg,
-            #09182C,
-            #102544
+            180deg, #09182C, #102544
         ) !important;
         border-right: 1px solid #29466D;
     }
@@ -300,19 +311,12 @@ def apply_theme():
         color: #E2E8F0;
     }
 
-    section[data-testid="stSidebar"]
-    [data-testid="stMarkdownContainer"] p {
-        color: #E2E8F0 !important;
-    }
-
     section[data-testid="stSidebar"] h1,
     section[data-testid="stSidebar"] h2,
     section[data-testid="stSidebar"] h3,
     section[data-testid="stSidebar"] h4 {
         color: #FFFFFF !important;
     }
-
-    /* SIDEBAR NAVIGATION */
 
     section[data-testid="stSidebar"]
     div[data-testid="stRadio"] > label {
@@ -346,7 +350,6 @@ def apply_theme():
     label:has(input:checked) {
         background: #1D4ED8 !important;
         border-color: #60A5FA !important;
-        box-shadow: 0 4px 14px rgba(37,99,235,.25);
     }
 
     section[data-testid="stSidebar"]
@@ -361,10 +364,7 @@ def apply_theme():
         padding: 30px;
         border-radius: 20px;
         background: linear-gradient(
-            110deg,
-            #102544,
-            #1D4ED8 65%,
-            #2563EB
+            110deg, #102544, #1D4ED8 65%, #2563EB
         );
         border: 1px solid #365F99;
         box-shadow: 0 12px 32px rgba(0,0,0,.25);
@@ -400,7 +400,6 @@ def apply_theme():
     .vox-card:hover {
         transform: translateY(-3px);
         border-color: #60A5FA;
-        box-shadow: 0 12px 28px rgba(0,0,0,.3);
     }
 
     .vox-card h3 {
@@ -418,7 +417,6 @@ def apply_theme():
         border: 1px solid #29466D;
         border-radius: 15px;
         padding: 18px;
-        box-shadow: 0 4px 16px rgba(0,0,0,.18);
     }
 
     [data-testid="stMetricLabel"] {
@@ -436,7 +434,6 @@ def apply_theme():
         background: #102544 !important;
         border: 1px solid #29466D !important;
         border-radius: 13px;
-        overflow: hidden;
     }
 
     [data-testid="stExpander"] summary,
@@ -449,10 +446,6 @@ def apply_theme():
     .stTabs [data-baseweb="tab"] {
         color: #CBD5E1 !important;
         font-weight: 750 !important;
-    }
-
-    .stTabs [data-baseweb="tab"] p {
-        color: #CBD5E1 !important;
     }
 
     .stTabs [aria-selected="true"] {
@@ -469,17 +462,8 @@ def apply_theme():
     }
 
     div[data-testid="stAlert"] p,
-    div[data-testid="stAlert"] div,
     div[data-testid="stAlert"] span {
         color: #FFFFFF !important;
-        -webkit-text-fill-color: #FFFFFF !important;
-        font-weight: 650 !important;
-    }
-
-    /* PROGRESS */
-
-    [data-testid="stProgress"] > div > div {
-        background: #3B82F6 !important;
     }
 
     /* LOADING ANIMATION */
@@ -533,11 +517,8 @@ def apply_theme():
         height: 100%;
         width: 35%;
         background: linear-gradient(
-            90deg,
-            #2563EB,
-            #60A5FA
+            90deg, #2563EB, #60A5FA
         );
-        border-radius: 10px;
         animation: voxProgress 1.5s infinite ease-in-out;
     }
 
@@ -546,52 +527,20 @@ def apply_theme():
         100% { transform: translateX(310%); }
     }
 
-    /* DIVIDERS */
-
     hr {
         border-color: #29466D !important;
     }
-
-    /* CHECKBOX AND RADIO */
 
     [data-testid="stCheckbox"] label,
     [data-testid="stRadio"] label {
         color: #FFFFFF !important;
     }
 
-    /* TABLES */
-
-    [data-testid="stTable"],
-    [data-testid="stDataFrame"] {
-        background: #102544 !important;
-    }
-
-    /* CODE / LOG VIEW */
-
     [data-testid="stCode"],
     pre,
     code {
         background: #09182C !important;
         color: #BFDBFE !important;
-    }
-
-    /* SIDEBAR TEXT VISIBILITY */
-
-    section[data-testid="stSidebar"] p,
-    section[data-testid="stSidebar"] span,
-    section[data-testid="stSidebar"] label {
-        color: #E2E8F0 !important;
-    }
-
-    /* SIDEBAR BUTTONS */
-
-    section[data-testid="stSidebar"] .stButton button {
-        background: linear-gradient(
-            110deg,
-            #1D4ED8,
-            #3B82F6
-        ) !important;
-        color: #FFFFFF !important;
     }
 
     </style>
@@ -613,7 +562,26 @@ def write_log(message, level="info"):
 
 
 # =========================================================
-# HISTORY FUNCTIONS
+# SQLITE ROW CONVERSION
+# =========================================================
+
+def row_to_dict(row):
+    """Convert sqlite3.Row or dictionary to a normal dictionary."""
+
+    if isinstance(row, dict):
+        return row
+
+    if row is None:
+        return {}
+
+    try:
+        return dict(row)
+    except (TypeError, ValueError):
+        return {}
+
+
+# =========================================================
+# HISTORY
 # =========================================================
 
 def load_history():
@@ -625,13 +593,16 @@ def load_history():
         data = json.loads(
             HISTORY_FILE.read_text(encoding="utf-8")
         )
+
         return data if isinstance(data, list) else []
 
     except (json.JSONDecodeError, OSError) as error:
+
         write_log(
             f"Could not read history: {error}",
             "error"
         )
+
         return []
 
 
@@ -639,6 +610,7 @@ def save_history(record):
 
     history = load_history()
     history.insert(0, record)
+
     history = history[:MAX_HISTORY]
 
     HISTORY_FILE.write_text(
@@ -673,6 +645,7 @@ def get_user_history(user):
 def get_report_path(saved, report_type, file_type):
 
     if report_type == "original":
+
         keys = {
             "md": [
                 "original_markdown_path",
@@ -683,7 +656,9 @@ def get_report_path(saved, report_type, file_type):
                 "docx_path",
             ],
         }
+
     else:
+
         keys = {
             "md": [
                 "english_markdown_path",
@@ -694,10 +669,12 @@ def get_report_path(saved, report_type, file_type):
         }
 
     for key in keys[file_type]:
+
         value = saved.get(key)
 
         if value:
             path = Path(value)
+
             if path.is_file():
                 return path
 
@@ -707,6 +684,7 @@ def get_report_path(saved, report_type, file_type):
 def get_report_content(report, saved, report_type):
 
     if report_type == "original":
+
         return (
             saved.get("original_markdown_content")
             or saved.get("markdown_content")
@@ -723,21 +701,19 @@ def get_report_content(report, saved, report_type):
 def show_report_downloads(saved, report_type, prefix):
 
     md_path = get_report_path(
-        saved,
-        report_type,
-        "md"
+        saved, report_type, "md"
     )
 
     docx_path = get_report_path(
-        saved,
-        report_type,
-        "docx"
+        saved, report_type, "docx"
     )
 
     col1, col2 = st.columns(2)
 
     with col1:
+
         if md_path:
+
             st.download_button(
                 "Download Markdown",
                 data=md_path.read_bytes(),
@@ -747,7 +723,9 @@ def show_report_downloads(saved, report_type, prefix):
             )
 
     with col2:
+
         if docx_path:
+
             st.download_button(
                 "Download Word Report",
                 data=docx_path.read_bytes(),
@@ -838,14 +816,15 @@ def process_audio(uploaded_file, current_user):
                 f"Transcription completed. Language: {detected_language}"
             )
 
-            # STEP 2: REPORT ANALYSIS
+            # STEP 2: CREWAI AND AGENTIC RAG
 
             st.write(
-                "Step 2: Analysing the transcript and preparing the report..."
+                "Step 2: Running Reviewer, Coder and Tester agents "
+                "with Agentic RAG..."
             )
 
             write_log(
-                f"Starting report analysis: {uploaded_file.name}"
+                f"Starting CrewAI report analysis: {uploaded_file.name}"
             )
 
             final_report = run_recording_crew(rec_data)
@@ -871,12 +850,15 @@ def process_audio(uploaded_file, current_user):
             original_md = get_report_path(
                 saved, "original", "md"
             )
+
             original_docx = get_report_path(
                 saved, "original", "docx"
             )
+
             english_md = get_report_path(
                 saved, "english", "md"
             )
+
             english_docx = get_report_path(
                 saved, "english", "docx"
             )
@@ -887,25 +869,26 @@ def process_audio(uploaded_file, current_user):
                     "%d-%m-%Y %I:%M %p"
                 ),
                 "language": detected_language,
-                "duration": rec_data.get(
-                    "duration",
-                    "N/A"
-                ),
+                "duration": rec_data.get("duration", "N/A"),
                 "transcript": transcript,
                 "user_id": current_user.get("id"),
                 "username": current_user.get("username"),
+
                 "original_markdown_path": (
                     str(original_md.resolve())
                     if original_md else None
                 ),
+
                 "original_docx_path": (
                     str(original_docx.resolve())
                     if original_docx else None
                 ),
+
                 "english_markdown_path": (
                     str(english_md.resolve())
                     if english_md else None
                 ),
+
                 "english_docx_path": (
                     str(english_docx.resolve())
                     if english_docx else None
@@ -949,6 +932,8 @@ def process_audio(uploaded_file, current_user):
             "English Translated Report"
         ])
 
+        safe_name = uploaded_file.name.replace(".", "_")
+
         with original_tab:
 
             st.subheader("Original Language Report")
@@ -957,13 +942,13 @@ def process_audio(uploaded_file, current_user):
                 "Original transcript and report",
                 value=str(original_content or ""),
                 height=350,
-                key=f"original_{uploaded_file.name}"
+                key=f"original_{safe_name}"
             )
 
             show_report_downloads(
                 saved,
                 "original",
-                uploaded_file.name
+                safe_name
             )
 
         with english_tab:
@@ -976,7 +961,7 @@ def process_audio(uploaded_file, current_user):
                     "English translation",
                     value=str(english_content),
                     height=350,
-                    key=f"english_{uploaded_file.name}"
+                    key=f"english_{safe_name}"
                 )
 
             else:
@@ -989,7 +974,7 @@ def process_audio(uploaded_file, current_user):
             show_report_downloads(
                 saved,
                 "english",
-                uploaded_file.name
+                safe_name
             )
 
         return True
@@ -1035,16 +1020,8 @@ def show_dashboard(user):
 
     col1, col2, col3 = st.columns(3)
 
-    col1.metric(
-        "Total Recordings",
-        total_recordings
-    )
-
-    col2.metric(
-        "Languages Detected",
-        languages
-    )
-
+    col1.metric("Total Recordings", total_recordings)
+    col2.metric("Languages Detected", languages)
     col3.metric(
         "User Role",
         user.get("role", "user").title()
@@ -1062,6 +1039,7 @@ def show_dashboard(user):
     col1, col2 = st.columns(2)
 
     with col1:
+
         st.markdown("""
         <div class="vox-card">
             <h3>🎙️ Multilingual Transcription</h3>
@@ -1073,6 +1051,7 @@ def show_dashboard(user):
         """, unsafe_allow_html=True)
 
     with col2:
+
         st.markdown("""
         <div class="vox-card">
             <h3>📄 Structured Reports</h3>
@@ -1115,6 +1094,7 @@ def upload_page(user):
         )
 
         for audio_file in uploaded_files:
+
             st.write(
                 f"📄 {audio_file.name} "
                 f"({audio_file.size / 1024:.1f} KB)"
@@ -1185,9 +1165,11 @@ def history_page(user):
     )
 
     if not history:
+
         st.info(
             "No recordings found. Upload an audio file to get started."
         )
+
         return
 
     search_text = st.text_input(
@@ -1206,6 +1188,7 @@ def history_page(user):
     ]
 
     if not filtered_history:
+
         st.warning("No matching recordings found.")
         return
 
@@ -1230,6 +1213,7 @@ def history_page(user):
             )
 
             if user.get("role") == "admin":
+
                 st.write(
                     f"**Uploaded by:** "
                     f"{item.get('username', 'Legacy record')}"
@@ -1407,9 +1391,11 @@ def admin_users_page():
         if submitted:
 
             if not username.strip():
+
                 st.error("Username is required.")
 
             elif len(password) < 8:
+
                 st.error(
                     "Password must contain at least 8 characters."
                 )
@@ -1432,15 +1418,21 @@ def admin_users_page():
                     st.rerun()
 
                 else:
+
                     st.error(message)
 
     st.divider()
 
     st.subheader("Registered Users")
 
-    users = get_all_users()
+    # Convert sqlite3.Row into dictionaries.
+    users = [
+        row_to_dict(row)
+        for row in get_all_users()
+    ]
 
     if not users:
+
         st.info("No users found.")
         return
 
@@ -1474,7 +1466,7 @@ def admin_users_page():
                 if active:
                     st.success("Active")
                 else:
-                    st.warning("Inactive")
+                    st.warning("Pending / Inactive")
 
             with col3:
 
@@ -1489,12 +1481,14 @@ def admin_users_page():
                         key=f"user_toggle_{user_id}"
                     ):
 
-                        success = set_user_active(
-                            user_id,
-                            not active
-                        )
+                        try:
 
-                        if success:
+                            # Existing database function updates
+                            # the account but returns no value.
+                            set_user_active(
+                                user_id,
+                                not active
+                            )
 
                             write_log(
                                 f"Admin changed account status: {username}"
@@ -1506,9 +1500,15 @@ def admin_users_page():
 
                             st.rerun()
 
-                        else:
+                        except Exception as error:
+
+                            write_log(
+                                f"Account update failed: {error}",
+                                "error"
+                            )
+
                             st.error(
-                                "Could not update account status."
+                                f"Could not update account: {error}"
                             )
 
 
@@ -1520,17 +1520,24 @@ def admin_feedback_page():
 
     st.title("📩 User Feedback")
 
-    feedback_items = get_all_feedback()
+    feedback_items = [
+        row_to_dict(row)
+        for row in get_all_feedback()
+    ]
 
     if not feedback_items:
-        st.info("No feedback has been submitted yet.")
+
+        st.info(
+            "No feedback has been submitted yet."
+        )
+
         return
 
     st.caption(
         f"{len(feedback_items)} feedback entries"
     )
 
-    for index, item in enumerate(feedback_items):
+    for item in feedback_items:
 
         with st.expander(
             f"{item.get('username', 'User')} | "
@@ -1563,7 +1570,11 @@ def admin_logs_page():
     st.title("📋 Application Logs")
 
     if not LOG_FILE.exists():
-        st.info("No application logs are available yet.")
+
+        st.info(
+            "No application logs are available yet."
+        )
+
         return
 
     try:
@@ -1601,7 +1612,9 @@ def admin_logs_page():
 # STARTUP AND AUTHENTICATION
 # =========================================================
 
+# Initialize the database and Admin account before login.
 setup_authentication()
+
 apply_theme()
 
 if not require_login():
@@ -1619,27 +1632,27 @@ role = current_user.get("role", "user")
 
 
 # =========================================================
-# PROFESSIONAL SIDEBAR
+# SIDEBAR
 # =========================================================
 
 with st.sidebar:
 
     st.markdown("""
-    <div style="padding: 12px 5px 18px 5px;">
+    <div style="padding:12px 5px 18px 5px;">
         <div style="
-            font-size: 30px;
-            font-weight: 900;
-            letter-spacing: -1.5px;
-            color: #FFFFFF;
+            font-size:30px;
+            font-weight:900;
+            letter-spacing:-1.5px;
+            color:#FFFFFF;
         ">
             VOXCRIPT
         </div>
 
         <div style="
-            font-size: 11px;
-            letter-spacing: 1.5px;
-            font-weight: 800;
-            color: #60A5FA;
+            font-size:11px;
+            letter-spacing:1.5px;
+            font-weight:800;
+            color:#60A5FA;
         ">
             VOICE INTELLIGENCE
         </div>
@@ -1693,11 +1706,11 @@ with st.sidebar:
         "Submit Feedback": "💬",
     }
 
-    # Reset navigation if the available pages change.
     if (
         st.session_state.get("sidebar_navigation")
         not in pages
     ):
+
         st.session_state["sidebar_navigation"] = "Dashboard"
 
     selected_page = st.radio(
@@ -1711,9 +1724,6 @@ with st.sidebar:
     )
 
     st.divider()
-
-    # AI model configuration is intentionally hidden.
-    # Models continue working internally.
 
     st.markdown("""
     <div style="
@@ -1737,7 +1747,6 @@ with st.sidebar:
         )
 
         logout()
-        st.rerun()
 
 
 # =========================================================
@@ -1780,4 +1789,3 @@ elif selected_page == "Application Logs":
 elif selected_page == "Submit Feedback":
 
     feedback_page(current_user)
-
