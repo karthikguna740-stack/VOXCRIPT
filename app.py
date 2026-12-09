@@ -2,6 +2,9 @@
 import os
 import json
 import logging
+import shutil
+import subprocess
+
 from pathlib import Path
 from datetime import datetime
 
@@ -10,14 +13,30 @@ from dotenv import load_dotenv
 
 
 # =========================================================
-# INITIAL CONFIGURATION AND CLOUD SECRETS
+# INITIAL STREAMLIT CONFIGURATION
+# =========================================================
+
+st.set_page_config(
+    page_title="VOXCRIPT | Voice Intelligence",
+    page_icon="🎙️",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
+
+
+# =========================================================
+# PROJECT DIRECTORY
 # =========================================================
 
 BASE_DIR = Path(__file__).resolve().parent
 
 load_dotenv(BASE_DIR / ".env", override=False)
 
-# Load Streamlit Cloud secrets before importing project modules.
+
+# =========================================================
+# CLOUD SECRETS
+# =========================================================
+
 SECRET_KEYS = [
     "GROQ_API_KEY",
     "GROQ_CHAT_MODEL",
@@ -32,18 +51,53 @@ SECRET_KEYS = [
 for secret_name in SECRET_KEYS:
     try:
         secret_value = st.secrets.get(secret_name)
+
         if secret_value is not None and str(secret_value).strip():
             os.environ[secret_name] = str(secret_value)
+
     except Exception:
         pass
 
 
-st.set_page_config(
-    page_title="VOXCRIPT | Voice Intelligence",
-    page_icon="🎙️",
-    layout="wide",
-    initial_sidebar_state="expanded"
-)
+# =========================================================
+# FFMPEG DIAGNOSTIC
+# =========================================================
+
+st.write("### FFmpeg System Check")
+
+ffmpeg_path = shutil.which("ffmpeg")
+ffprobe_path = shutil.which("ffprobe")
+
+st.write("FFmpeg path:", ffmpeg_path)
+st.write("FFprobe path:", ffprobe_path)
+
+if ffmpeg_path:
+    try:
+        result = subprocess.run(
+            [ffmpeg_path, "-version"],
+            capture_output=True,
+            text=True,
+            timeout=10
+        )
+
+        if result.returncode == 0:
+            st.success("FFmpeg is installed and working.")
+            st.code(result.stdout[:300])
+        else:
+            st.error(
+                f"FFmpeg returned an error: {result.stderr[:500]}"
+            )
+
+    except Exception as error:
+        st.error(f"FFmpeg check failed: {error}")
+
+else:
+    st.error("FFmpeg is NOT installed or not available in PATH.")
+
+if ffprobe_path:
+    st.success("FFprobe is installed.")
+else:
+    st.error("FFprobe is NOT installed or not available in PATH.")
 
 
 # =========================================================
@@ -566,7 +620,6 @@ def write_log(message, level="info"):
 # =========================================================
 
 def row_to_dict(row):
-    """Convert sqlite3.Row or dictionary to a normal dictionary."""
 
     if isinstance(row, dict):
         return row
@@ -610,7 +663,6 @@ def save_history(record):
 
     history = load_history()
     history.insert(0, record)
-
     history = history[:MAX_HISTORY]
 
     HISTORY_FILE.write_text(
@@ -1425,7 +1477,6 @@ def admin_users_page():
 
     st.subheader("Registered Users")
 
-    # Convert sqlite3.Row into dictionaries.
     users = [
         row_to_dict(row)
         for row in get_all_users()
@@ -1483,8 +1534,6 @@ def admin_users_page():
 
                         try:
 
-                            # Existing database function updates
-                            # the account but returns no value.
                             set_user_active(
                                 user_id,
                                 not active
@@ -1612,7 +1661,6 @@ def admin_logs_page():
 # STARTUP AND AUTHENTICATION
 # =========================================================
 
-# Initialize the database and Admin account before login.
 setup_authentication()
 
 apply_theme()
