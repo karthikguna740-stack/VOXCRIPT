@@ -63,42 +63,6 @@ for secret_name in SECRET_KEYS:
 # FFMPEG DIAGNOSTIC
 # =========================================================
 
-st.write("### FFmpeg System Check")
-
-ffmpeg_path = shutil.which("ffmpeg")
-ffprobe_path = shutil.which("ffprobe")
-
-st.write("FFmpeg path:", ffmpeg_path)
-st.write("FFprobe path:", ffprobe_path)
-
-if ffmpeg_path:
-    try:
-        result = subprocess.run(
-            [ffmpeg_path, "-version"],
-            capture_output=True,
-            text=True,
-            timeout=10
-        )
-
-        if result.returncode == 0:
-            st.success("FFmpeg is installed and working.")
-            st.code(result.stdout[:300])
-        else:
-            st.error(
-                f"FFmpeg returned an error: {result.stderr[:500]}"
-            )
-
-    except Exception as error:
-        st.error(f"FFmpeg check failed: {error}")
-
-else:
-    st.error("FFmpeg is NOT installed or not available in PATH.")
-
-if ffprobe_path:
-    st.success("FFprobe is installed.")
-else:
-    st.error("FFprobe is NOT installed or not available in PATH.")
-
 
 # =========================================================
 # PROJECT IMPORTS
